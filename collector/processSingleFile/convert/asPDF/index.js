@@ -8,6 +8,7 @@ const { tokenizeString } = require("../../../utils/tokenizer");
 const { default: slugify } = require("slugify");
 const PDFLoader = require("./PDFLoader");
 const OCRLoader = require("../../../utils/OCRLoader");
+const { checkPdfBeforeOcr } = require("../../../utils/OCRLoader/preflight");
 
 async function asPdf({ fullFilePath = "", filename = "", options = {} }) {
   const pdfLoader = new PDFLoader(fullFilePath, {
@@ -22,6 +23,17 @@ async function asPdf({ fullFilePath = "", filename = "", options = {} }) {
     console.log(
       `[asPDF] No text content found for ${filename}. Will attempt OCR parse.`
     );
+    // RagmyAI: check the scan before OCR so a large or damaged scan fails
+    // cleanly instead of exhausting server memory.
+    const preflight = await checkPdfBeforeOcr(fullFilePath);
+    if (!preflight.ok) {
+      trashFile(fullFilePath);
+      return {
+        success: false,
+        reason: preflight.reason,
+        documents: [],
+      };
+    }
     docs = await new OCRLoader({
       targetLanguages: options?.ocr?.langList,
     }).ocrPDF(fullFilePath);

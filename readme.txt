@@ -1,5 +1,10 @@
-sudo docker buildx build --platform linux/amd64 -t koosoftware/anything-llm:ragmyai-v1.8.5.12 -f ./docker/Dockerfile .
-sudo docker push koosoftware/anything-llm:ragmyai-v1.8.5.12
+sudo docker buildx build --platform linux/amd64 -t koosoftware/anything-llm:ragmyai-v1.8.5.13 -f ./docker/Dockerfile .
+sudo docker push koosoftware/anything-llm:ragmyai-v1.8.5.13
+
+
+v1.8.5.13 (26-Nov-2026)
+------------------------
+- PDF checking before OCR decode to prevent server freezes
 
 v1.8.5.12 (18-Nov-2026)
 ------------------------
