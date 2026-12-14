@@ -872,6 +872,111 @@ function apiWorkspaceEndpoints(app) {
     }
   );
 
+  // RagmyAI: map vector (chunk) ids from chat sources to their documents,
+  // so RagmyAI can show which trained document a citation came from.
+  app.post(
+    "/v1/workspace/:slug/vector-docs",
+    [validApiKey],
+    async (request, response) => {
+      /*
+    #swagger.tags = ['Workspaces']
+    #swagger.description = 'RagmyAI: look up the documents of vector (chunk) ids returned as chat sources. Only documents in this workspace are returned; unknown ids are omitted.'
+    #swagger.parameters['slug'] = {
+        in: 'path',
+        description: 'Unique slug of the workspace',
+        required: true,
+        type: 'string'
+    }
+    #swagger.requestBody = {
+      description: 'Up to 20 vector ids (UUIDs)',
+      required: true,
+      content: {
+        "application/json": {
+          example: {
+            vectorIds: ["b3f0c2de-1a2b-4c5d-8e9f-0a1b2c3d4e5f"]
+          }
+        }
+      }
+    }
+    #swagger.responses[200] = {
+      content: {
+        "application/json": {
+          schema: {
+            type: 'object',
+            example: {
+              documents: [
+                {
+                  vectorId: "b3f0c2de-1a2b-4c5d-8e9f-0a1b2c3d4e5f",
+                  docId: "0f9a7c2e-6b1d-4e3f-9a8b-7c6d5e4f3a2b",
+                  docpath: "custom-documents/example.json-0f9a7c2e.json"
+                }
+              ],
+              error: null
+            }
+          }
+        }
+      }
+    }
+    #swagger.responses[403] = {
+      schema: {
+        "$ref": "#/definitions/InvalidAPIKey"
+      }
+    }
+    */
+      try {
+        const { slug } = request.params;
+        const { vectorIds = [] } = reqBody(request);
+
+        const workspace = await Workspace.get({ slug: String(slug) });
+        if (!workspace) {
+          response.status(400).json({
+            documents: [],
+            error: `Workspace ${slug} is not a valid workspace.`,
+          });
+          return;
+        }
+
+        const uuidRe =
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+        const ids = [
+          ...new Set((Array.isArray(vectorIds) ? vectorIds : []).map(String)),
+        ]
+          .filter((id) => uuidRe.test(id))
+          .slice(0, 20);
+        if (ids.length === 0) {
+          response.status(200).json({ documents: [], error: null });
+          return;
+        }
+
+        const vectors = await DocumentVectors.where({ vectorId: { in: ids } });
+        const docIds = [...new Set(vectors.map((v) => v.docId))];
+        // Only documents in THIS workspace.
+        const docs = docIds.length
+          ? await Document.where({
+              docId: { in: docIds },
+              workspaceId: workspace.id,
+            })
+          : [];
+        const byDocId = new Map(docs.map((d) => [d.docId, d]));
+
+        const documents = vectors
+          .filter((v) => byDocId.has(v.docId))
+          .map((v) => ({
+            vectorId: v.vectorId,
+            docId: v.docId,
+            docpath: byDocId.get(v.docId).docpath,
+          }));
+
+        response.status(200).json({ documents, error: null });
+      } catch (e) {
+        console.error(e.message, e);
+        response
+          .status(500)
+          .json({ documents: [], error: "Failed to look up documents." });
+      }
+    }
+  );
+
   app.post(
     "/v1/workspace/:slug/vector-search",
     [validApiKey],
