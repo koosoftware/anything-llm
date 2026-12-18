@@ -1,6 +1,10 @@
-sudo docker buildx build --platform linux/amd64 -t koosoftware/anything-llm:ragmyai-v1.8.5.14 -f ./docker/Dockerfile .
-sudo docker push koosoftware/anything-llm:ragmyai-v1.8.5.14
+sudo docker buildx build --platform linux/amd64 -t koosoftware/anything-llm:ragmyai-v1.8.5.15 -f ./docker/Dockerfile .
+sudo docker push koosoftware/anything-llm:ragmyai-v1.8.5.15
 
+
+v1.8.5.15 (18-Dec-2026)
+------------------------
+- Added remove-document-files API (files only, no workspace loop)
 
 v1.8.5.14 (14-Dec-2026)
 ------------------------

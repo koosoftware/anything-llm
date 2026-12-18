@@ -1,6 +1,12 @@
 const { EventLogs } = require("../../../models/eventLogs");
 const { SystemSettings } = require("../../../models/systemSettings");
 const { purgeDocument } = require("../../../utils/files/purgeDocument");
+const {
+  purgeSourceDocument,
+  purgeVectorCache,
+  normalizePath,
+} = require("../../../utils/files");
+const { Document } = require("../../../models/documents");
 const { getVectorDbClass } = require("../../../utils/helpers");
 const { exportChatsAsType } = require("../../../utils/helpers/chat/convertTo");
 const { dumpENV, updateENV } = require("../../../utils/helpers/updateENV");
@@ -267,6 +273,97 @@ function apiSystemEndpoints(app) {
       } catch (e) {
         console.error(e.message, e);
         response.sendStatus(500).end();
+      }
+    }
+  );
+
+  // RagmyAI: remove only the stored files of documents (source JSON + vector cache),
+  // without the per-workspace loop of remove-documents. Meant for documents whose
+  // workspace was already deleted (cleanup of deleted accounts). A document that is
+  // still linked to any workspace is kept and reported.
+  app.delete(
+    "/v1/system/remove-document-files",
+    [validApiKey],
+    async (request, response) => {
+      /*
+      #swagger.tags = ['System Settings']
+      #swagger.description = 'RagmyAI: permanently remove the stored files (source document and vector cache) of documents no workspace uses. Documents still linked to a workspace are kept.'
+      #swagger.requestBody = {
+        description: 'Up to 500 document names (paths inside the documents folder)',
+        required: true,
+        content: {
+          "application/json": {
+            example: {
+              names: ["custom-documents/raw-123-text-input-20261201000000-uuid.json"]
+            }
+          }
+        }
+      }
+      #swagger.responses[200] = {
+        content: {
+          "application/json": {
+            schema: {
+              type: 'object',
+              example: {
+                success: true,
+                removed: 1,
+                kept: [],
+                invalid: [],
+                error: null
+              }
+            }
+          }
+        }
+      }
+      #swagger.responses[403] = {
+        schema: {
+          "$ref": "#/definitions/InvalidAPIKey"
+        }
+      }
+      */
+      try {
+        const { names = [] } = reqBody(request);
+        if (!Array.isArray(names) || names.length > 500) {
+          response.status(400).json({
+            success: false,
+            removed: 0,
+            kept: [],
+            invalid: [],
+            error: "names must be an array of at most 500 document names.",
+          });
+          return;
+        }
+
+        let removed = 0;
+        const kept = [];
+        const invalid = [];
+        for (const name of [...new Set(names.map(String))]) {
+          if (!name || !normalizePath(name)) {
+            invalid.push(name);
+            continue;
+          }
+          // Still used by a workspace: leave it alone
+          if ((await Document.count({ docpath: name })) > 0) {
+            kept.push(name);
+            continue;
+          }
+          await purgeVectorCache(name);
+          await purgeSourceDocument(name);
+          removed++;
+        }
+
+        response
+          .status(200)
+          .json({ success: true, removed, kept, invalid, error: null });
+      } catch (e) {
+        console.error(e.message, e);
+        response.status(500).json({
+          success: false,
+          removed: 0,
+          kept: [],
+          invalid: [],
+          error: "Failed to remove document files.",
+        });
       }
     }
   );
