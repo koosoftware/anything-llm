@@ -799,6 +799,7 @@ function apiWorkspaceEndpoints(app) {
           attachments = [],
           reset = false,
           threadId = null,
+          onlyFromContext = false, // RagmyAI
         } = reqBody(request);
         const workspace = await Workspace.get({ slug: String(slug) });
 
@@ -844,6 +845,7 @@ function apiWorkspaceEndpoints(app) {
           sessionId: !!sessionId ? String(sessionId) : null,
           attachments,
           reset,
+          onlyFromContext: onlyFromContext === true, // RagmyAI
         });
         await Telemetry.sendTelemetry("sent_chat", {
           LLMSelection:
