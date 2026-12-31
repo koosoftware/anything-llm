@@ -1144,6 +1144,48 @@ function apiWorkspaceEndpoints(app) {
     }
   );
 
+  // RagmyAI. Body: { sessionIds: string[] (max 500), dryRun: boolean }
+  // Deletes only the given sessions. Only counts unless dryRun is false.
+  app.delete(
+    "/v1/workspace/:slug/purge-session-chats",
+    [validApiKey],
+    async (request, response) => {
+      try {
+        const { slug = "" } = request.params;
+        const { sessionIds, dryRun = true } = reqBody(request);
+        const workspace = await Workspace.get({ slug });
+        if (
+          !workspace ||
+          typeof dryRun !== "boolean" ||
+          !Array.isArray(sessionIds) ||
+          sessionIds.length > 500 ||
+          !sessionIds.every((id) => typeof id === "string" && id.length > 0)
+        ) {
+          response.sendStatus(400).end();
+          return;
+        }
+
+        const chatCount = await WorkspaceChats.purgeApiSessions({
+          workspaceId: workspace.id,
+          sessionIds,
+          dryRun,
+        });
+
+        if (!dryRun && chatCount > 0) {
+          await EventLogs.logEvent("api_workspace_session_chats_purged", {
+            workspaceName: workspace?.name || "Unknown Workspace",
+            chatCount,
+          });
+        }
+
+        response.status(200).json({ dryRun, chatCount });
+      } catch (e) {
+        console.error(e.message, e);
+        response.sendStatus(500).end();
+      }
+    }
+  );
+
   app.post(
     "/v1/workspace/:slug/parse-file",
     [validApiKey, handleAPIFileUpload],
